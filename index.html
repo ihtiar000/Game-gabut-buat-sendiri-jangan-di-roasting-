@@ -1,0 +1,315 @@
+<!DOCTYPE html><html>
+<head>
+  <meta charset="UTF-8">
+  <title>Pacman Musik</title>
+  <style>
+    body {
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      background: #000;
+      display: block;
+    }
+    #controls {
+      position: fixed;
+      bottom: 10px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      background: yellow;
+      border: none;
+      border-radius: 10px;
+      padding: 15px;
+      font-size: 20px;
+      cursor: pointer;
+    }
+    #scoreboard {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: white;
+      font-size: 20px;
+    }
+    #levelup {
+      position: fixed;
+      top: 40%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #ff0;
+      font-size: 36px;
+      font-weight: bold;
+      display: none;
+      animation: popUp 1s ease;
+    }
+    @keyframes popUp {
+      0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+      50% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+    }
+    #gameover {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.8);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: white;
+      font-size: 28px;
+      display: none;
+      animation: fadeIn 0.8s ease;
+    }
+    #gameover button {
+      background: yellow;
+      margin-top: 20px;
+      font-size: 24px;
+      padding: 10px 20px;
+      border-radius: 15px;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 0 10px #fff;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="400" height="400"></canvas>
+  <div id="scoreboard">Skor: 0</div>
+  <div id="levelup">LEVEL UP!</div>
+  <div id="controls">
+    <button onclick="move('left')">◀</button>
+    <button onclick="move('up')">▲</button>
+    <button onclick="move('down')">▼</button>
+    <button onclick="move('right')">▶</button>
+    <button onclick="restartGame()">🔄 Restart</button>
+  </div>  <div id="gameover">
+    <div id="gameover-text">GAME OVER</div>
+    <div id="final-score">Skor Anda: 0</div>
+    <button onclick="restartGame()">Main Lagi</button>
+  </div>  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const grid = 20;
+    let pacman, pellets, ghosts, score, level, gameRunning, pacmanSpin;
+
+    function initGame(){
+      pacman = { x: 200, y: 200, dir: 'left', spinning: false };
+      pellets = [];
+      ghosts = [
+        { x: 100, y: 100, color: 'red', dir: 'right', blinking: false },
+        { x: 300, y: 300, color: 'cyan', dir: 'left', blinking: false }
+      ];
+      score = 0;
+      level = 1;
+      gameRunning = true;
+      pacmanSpin = 0;
+      spawnPellets();
+      updateScoreboard();
+      document.getElementById('gameover').style.display = 'none';
+    }
+
+    function spawnPellets(){
+      pellets = [];
+      for (let i = 0; i < 20; i++) {
+        pellets.push({x: Math.floor(Math.random()*20)*grid, y: Math.floor(Math.random()*20)*grid});
+      }
+    }
+
+    function updateScoreboard(){
+      document.getElementById('scoreboard').textContent = 'Skor: ' + score + ' | Level: ' + level;
+    }
+
+    const bgAudio = new Audio('https://cdn.pixabay.com/download/audio/2022/03/15/audio_3b4bfae2cf.mp3?filename=arcade-music-117362.mp3');
+    bgAudio.loop = true;
+    bgAudio.volume = 0.3;
+    bgAudio.play();
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playPelletSound(){
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.15;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      setTimeout(()=>osc.stop(), 120);
+    }
+
+    function playLevelUpSound(){
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+      osc.frequency.linearRampToValueAtTime(880, audioCtx.currentTime + 0.3);
+      osc.frequency.linearRampToValueAtTime(660, audioCtx.currentTime + 0.6);
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.8);
+    }
+
+    function playGameOverSound(){
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 1);
+      gain.gain.value = 0.2;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 1);
+    }
+
+    function playGhostSound(){
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+      osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.4);
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.4);
+    }
+
+    function move(dir){
+      pacman.dir = dir;
+    }
+
+    function restartGame(){
+      initGame();
+    }
+
+    function gameOver(){
+      gameRunning = false;
+      pacman.spinning = true;
+      ghosts.forEach(g => g.blinking = true);
+      playGameOverSound();
+      setTimeout(()=>{
+        document.getElementById('final-score').textContent = 'Skor Anda: ' + score;
+        document.getElementById('gameover').style.display = 'flex';
+      }, 1200);
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,400,400);
+
+      ctx.save();
+      if (pacman.spinning) {
+        pacmanSpin += 15;
+        ctx.translate(pacman.x+grid/2, pacman.y+grid/2);
+        ctx.rotate((pacmanSpin*Math.PI)/180);
+        ctx.scale(1 - pacmanSpin/360, 1 - pacmanSpin/360);
+        ctx.translate(-(pacman.x+grid/2), -(pacman.y+grid/2));
+      }
+      ctx.fillStyle = 'yellow';
+      ctx.beginPath();
+      ctx.arc(pacman.x+grid/2,pacman.y+grid/2,grid/2,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = 'white';
+      pellets.forEach(p=>{
+        ctx.beginPath();
+        ctx.arc(p.x+grid/2,p.y+grid/2,3,0,Math.PI*2);
+        ctx.fill();
+      });
+
+      ghosts.forEach(g=>{
+        if (!g.blinking || Math.floor(Date.now()/100)%2===0) {
+          ctx.fillStyle = g.color;
+          ctx.beginPath();
+          ctx.arc(g.x+grid/2,g.y+grid/2,grid/2,0,Math.PI*2);
+          ctx.fill();
+        }
+      });
+    }
+
+    function update(){
+      if (!gameRunning && !pacman.spinning) return;
+
+      if (gameRunning) {
+        if (pacman.dir === 'left') pacman.x -= grid/5;
+        if (pacman.dir === 'right') pacman.x += grid/5;
+        if (pacman.dir === 'up') pacman.y -= grid/5;
+        if (pacman.dir === 'down') pacman.y += grid/5;
+
+        pacman.x = Math.max(0, Math.min(380, pacman.x));
+        pacman.y = Math.max(0, Math.min(380, pacman.y));
+
+        pellets = pellets.filter(p=>{
+          const dist = Math.hypot(p.x - pacman.x, p.y - pacman.y);
+          if (dist < grid/2){
+            score += 10;
+            updateScoreboard();
+            playPelletSound();
+            return false;
+          }
+          return true;
+        });
+
+        ghosts.forEach(g=>{
+          if (Math.random() < 0.05) {
+            const dirs = ['left','right','up','down'];
+            g.dir = dirs[Math.floor(Math.random()*dirs.length)];
+          }
+          if (g.dir==='left') g.x -= grid/5;
+          if (g.dir==='right') g.x += grid/5;
+          if (g.dir==='up') g.y -= grid/5;
+          if (g.dir==='down') g.y += grid/5;
+          g.x = Math.max(0, Math.min(380, g.x));
+          g.y = Math.max(0, Math.min(380, g.y));
+
+          if (Math.hypot(g.x - pacman.x, g.y - pacman.y) < grid){
+            playGhostSound();
+          }
+
+          if (Math.hypot(g.x - pacman.x, g.y - pacman.y) < grid/2){
+            gameOver();
+          }
+        });
+
+        if (pellets.length === 0){
+          level++;
+          updateScoreboard();
+          document.getElementById('levelup').style.display = 'block';
+          playLevelUpSound();
+          setTimeout(()=>{
+            document.getElementById('levelup').style.display = 'none';
+          }, 1000);
+          spawnPellets();
+        }
+      }
+
+      draw();
+    }
+
+    initGame();
+    setInterval(update, 100);
+  </script></body>
+</html>
